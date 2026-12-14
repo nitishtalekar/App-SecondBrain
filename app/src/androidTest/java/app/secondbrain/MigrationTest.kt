@@ -7,6 +7,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import app.secondbrain.data.decodeTags
 import app.secondbrain.data.db.AppDatabase
 import app.secondbrain.data.db.MIGRATION_1_2
+import app.secondbrain.data.db.MIGRATION_2_3
+import app.secondbrain.data.db.MIGRATION_3_4
 import app.secondbrain.data.migrated
 import app.secondbrain.tagging.TagEngine
 import app.secondbrain.tagging.TagKind
@@ -39,7 +41,7 @@ class MigrationTest {
         helper.runMigrationsAndValidate(NAME, 2, true, MIGRATION_1_2).close()
 
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val room = Room.databaseBuilder(context, AppDatabase::class.java, NAME).addMigrations(MIGRATION_1_2).build()
+        val room = Room.databaseBuilder(context, AppDatabase::class.java, NAME).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build()
         try {
             val items = room.itemDao().getAll().associateBy { it.id }
             assertEquals(2, items.size)
@@ -60,6 +62,38 @@ class MigrationTest {
             room.close()
             context.deleteDatabase(NAME)
         }
+    }
+
+    @Test fun savedPhotosKeepTheirContentAndAreReadAgain() = runBlocking {
+        helper.createDatabase(NAME, 2).use { db ->
+            db.execSQL("INSERT INTO items (id, type, body, imagePath, createdAt, updatedAt) VALUES (1, 'IMAGE', 'shelf', '/p.jpg', 1, 1)")
+        }
+        helper.runMigrationsAndValidate(NAME, 3, true, MIGRATION_2_3).use { db ->
+            db.query("SELECT body, imagePath, morePhotos, photoText, needsAnalysis FROM items").use {
+                assertTrue(it.moveToFirst())
+                assertEquals("shelf", it.getString(0))
+                assertEquals("/p.jpg", it.getString(1))
+                assertEquals("", it.getString(2))
+                assertTrue(it.isNull(3))
+                assertEquals(1, it.getInt(4))
+            }
+        }
+        InstrumentationRegistry.getInstrumentation().targetContext.deleteDatabase(NAME)
+        Unit
+    }
+
+    @Test fun existingItemsStartUnpinned() {
+        helper.createDatabase(NAME, 3).use { db ->
+            db.execSQL("INSERT INTO items (id, type, body, createdAt, updatedAt) VALUES (1, 'TEXT', 'kept', 1, 1)")
+        }
+        helper.runMigrationsAndValidate(NAME, 4, true, MIGRATION_3_4).use { db ->
+            db.query("SELECT body, pinnedAt FROM items").use {
+                assertTrue(it.moveToFirst())
+                assertEquals("kept", it.getString(0))
+                assertTrue(it.isNull(1))
+            }
+        }
+        InstrumentationRegistry.getInstrumentation().targetContext.deleteDatabase(NAME)
     }
 
     private companion object {

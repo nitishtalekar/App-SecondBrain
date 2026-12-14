@@ -55,7 +55,7 @@ class SearchDoc(val entry: Entry) {
     internal val body = Text.normalize(item.body)
     internal val other = Text.normalize(
         listOfNotNull(
-            item.ocrText, item.url, item.linkDescription, item.linkSiteName, item.linkKeywords, item.imageLabels,
+            item.ocrText, item.photoText, item.url, item.linkDescription, item.linkSiteName, item.linkKeywords, item.imageLabels,
             SimpleDateFormat("EEEE d MMMM yyyy MMM", Locale.ENGLISH).format(Date(item.createdAt)),
         ).joinToString("\n"),
     )
@@ -186,7 +186,7 @@ object SearchEngine {
     private fun snippet(entry: Entry, term: String?): String? {
         if (term == null || Text.fold(entry.title).contains(term)) return null
         val item = entry.item
-        for (text in listOfNotNull(item.body, item.ocrText, item.linkDescription, item.url)) {
+        for (text in listOfNotNull(item.body, item.photoText, item.ocrText, item.linkDescription, item.url)) {
             val index = text.lowercase().indexOf(term)
             if (index < 0) continue
             val start = (index - 28).coerceAtLeast(0)

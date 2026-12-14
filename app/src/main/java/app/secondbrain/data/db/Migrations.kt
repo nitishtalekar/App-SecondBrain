@@ -56,3 +56,19 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_items_createdAt` ON `items` (`createdAt`)")
     }
 }
+
+/** Several photos in one post. Photos already saved are read again by the better recognition. */
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE items ADD COLUMN `morePhotos` TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE items ADD COLUMN `photoText` TEXT")
+        db.execSQL("UPDATE items SET needsAnalysis = 1 WHERE type = 'IMAGE' AND imagePath IS NOT NULL")
+    }
+}
+
+/** Pinning. */
+val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE items ADD COLUMN `pinnedAt` INTEGER")
+    }
+}

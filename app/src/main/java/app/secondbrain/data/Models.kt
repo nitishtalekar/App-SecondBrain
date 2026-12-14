@@ -29,6 +29,7 @@ data class Entry(val item: ItemEntity, val tags: List<Tag>) {
     val id: Long get() = item.id
     val title: String get() = item.displayTitle()
     val done: Boolean get() = item.action != null && item.completedAt != null
+    val pinned: Boolean get() = item.pinnedAt != null
     /** The action still waiting, if any. */
     val openAction: ItemAction? get() = item.action.takeIf { item.completedAt == null }
 }
@@ -44,10 +45,13 @@ fun ItemEntity.displayTitle(): String {
             ?: url?.let { Text.hostOf(it) ?: it }
             ?: "Link"
         ItemType.IMAGE -> body.firstLine()
-            ?: ocrText?.firstLine()?.take(80)
-            ?: "Photo"
+            ?: shownPhotoText?.firstLine()?.take(80)
+            ?: if (photos.size > 1) "${photos.size} photos" else "Photo"
     }
 }
+
+/** The words from the photos that belong on screen. */
+val ItemEntity.shownPhotoText: String? get() = (photoText ?: ocrText)?.takeIf { it.isNotBlank() }
 
 fun ItemEntity.labelList(): List<String> =
     imageLabels?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
@@ -63,7 +67,7 @@ fun ItemEntity.tagInput() = TagInput(
     pageDescription = linkDescription,
     pageKeywords = linkKeywords,
     siteName = linkSiteName,
-    ocrText = ocrText,
+    ocrText = shownPhotoText,
     imageLabels = labelList(),
     scanned = scanned,
     createdAt = createdAt,

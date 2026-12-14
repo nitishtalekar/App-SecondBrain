@@ -1,6 +1,7 @@
 package app.secondbrain.ui.components
 
 import androidx.compose.foundation.layout.Arrangement.spacedBy
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -25,6 +26,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.secondbrain.data.Entry
+import app.secondbrain.data.shownPhotoText
 import app.secondbrain.tagging.ItemType
 import app.secondbrain.tagging.Text as TextTools
 import app.secondbrain.ui.theme.Spacing
@@ -53,7 +55,7 @@ fun FeedCard(
     // A note without a title of its own is just its words.
     val plainNote = item.type == ItemType.TEXT && item.title.isNullOrBlank() && item.body.isNotBlank()
     // "Photo" under a photo says nothing.
-    val barePhoto = item.type == ItemType.IMAGE && item.title.isNullOrBlank() && item.body.isBlank() && item.ocrText.isNullOrBlank()
+    val barePhoto = item.type == ItemType.IMAGE && item.title.isNullOrBlank() && item.body.isBlank() && item.shownPhotoText == null
     val heading = entry.title.takeUnless { plainNote || barePhoto }
     val preview = snippet ?: item.body.trim().takeIf { item.type == ItemType.TEXT && it.isNotEmpty() }
     val textColor = if (entry.done) colors.onSurfaceVariant else colors.onSurface
@@ -69,8 +71,28 @@ fun FeedCard(
         modifier = modifier.fillMaxWidth(),
     ) {
         Column {
-            if (picture != null) CardPicture(picture, item.type)
+            if (picture != null) {
+                Box {
+                    CardPicture(picture, item.type)
+                    val count = item.photos.size
+                    if (count > 1) {
+                        Surface(
+                            color = colors.inverseSurface,
+                            contentColor = colors.inverseOnSurface,
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier.align(Alignment.TopEnd).padding(Spacing.s),
+                        ) {
+                            Text(
+                                "$count photos",
+                                style = MaterialTheme.typography.labelMedium,
+                                modifier = Modifier.padding(horizontal = Spacing.s, vertical = 2.dp),
+                            )
+                        }
+                    }
+                }
+            }
             Column(Modifier.padding(12.dp), verticalArrangement = spacedBy(6.dp)) {
+                if (entry.pinned) PinMark()
                 if (heading != null) {
                     Text(
                         heading,

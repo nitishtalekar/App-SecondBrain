@@ -1,6 +1,7 @@
 package app.secondbrain
 
 import app.secondbrain.data.decodeTags
+import app.secondbrain.data.displayTitle
 import app.secondbrain.data.removedTagSet
 import app.secondbrain.data.retaggedForNewContent
 import app.secondbrain.data.withAutoTags
@@ -14,7 +15,6 @@ import app.secondbrain.tagging.Tag
 import app.secondbrain.tagging.TagKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -23,38 +23,59 @@ class DraftTest {
 
     private var keys = 0
 
-    private fun assemble(text: String = "", image: String? = null, analysis: ImageAnalysis? = null) =
-        DraftAssembler.assemble(text, image, analysis, null, defaultEngine, now = 1_000, newKey = { "k${keys++}" })
+    private fun assemble(text: String = "", images: List<String> = emptyList(), analysis: ImageAnalysis? = null) =
+        DraftAssembler.assemble(text, images, analysis, null, defaultEngine, now = 1_000, newKey = { "k${keys++}" })
 
     private val menu = ImageAnalysis("Blue Door Cafe\nFresh coffee and breakfast served daily", listOf("Menu", "Food"), failed = false)
 
-    @Test fun `a photo with text becomes a photo post and a text post`() {
-        val drafts = assemble("from our walk", "/x.jpg", menu)
-        assertEquals(listOf(ItemType.IMAGE, ItemType.TEXT), drafts.map { it.type })
-        val (photo, words) = drafts
-        assertEquals("from our walk", photo.body)
-        assertNull(photo.ocrText)
-        assertNull(words.imagePath)
-        assertTrue(words.scanned)
-        assertEquals(menu.text, words.body)
-        assertNotNull(photo.groupId)
-        assertEquals(photo.groupId, words.groupId)
-        assertTrue(words.tags.any { it.name == "coffee" })
-        assertTrue(photo.tags.any { it.name == "food" })
-        // The picture is findable by what its text is about.
-        assertTrue(photo.tags.any { it.name == "coffee" })
-        assertTrue(photo.retagged(defaultEngine).tags.any { it.name == "coffee" })
+    @Test fun `note, photos and their text are one post`() {
+        val post = assemble("from our walk", listOf("/x.jpg", "/y.jpg"), menu).single()
+        assertEquals(ItemType.IMAGE, post.type)
+        assertEquals("from our walk", post.body)
+        assertEquals(menu.text, post.photoText)
+        assertTrue(post.tags.any { it.name == "coffee" })
+        assertTrue(post.tags.any { it.name == "food" })
+        val item = post.toItem(2_000)
+        assertEquals("/x.jpg", item.imagePath)
+        assertEquals(listOf("/x.jpg", "/y.jpg"), item.photos)
     }
 
-    @Test fun `a stray word stays with the photo`() {
-        val drafts = assemble(image = "/x.jpg", analysis = ImageAnalysis("NIKE", emptyList(), failed = false))
-        assertEquals(1, drafts.size)
-        assertEquals("NIKE", drafts.single().ocrText)
-        assertNull(drafts.single().groupId)
+    @Test fun `unimportant text is searchable but neither shown nor tagged`() {
+        val read = ImageAnalysis("MIDNIGHT LIBRARY\nrecipe inside", emptyList(), failed = false, keyText = "MIDNIGHT LIBRARY")
+        val item = assemble(images = listOf("/x.jpg"), analysis = read).single().toItem(1)
+        assertEquals("MIDNIGHT LIBRARY", item.photoText)
+        assertEquals("MIDNIGHT LIBRARY", item.displayTitle())
+        assertTrue("recipe" in item.ocrText!!)
+        assertFalse(decodeTags(item.tagsJson).any { it.name == "recipes" })
+    }
+
+    @Test fun `correcting the photo text re-tags it`() {
+        val post = assemble(images = listOf("/x.jpg"), analysis = menu).single()
+        val cleared = post.copy(photoText = "").retagged(defaultEngine)
+        assertFalse(cleared.tags.any { it.name == "coffee" })
+        assertEquals("", cleared.toItem(1).photoText)
+    }
+
+    @Test fun `a photographed shopping list is something to buy`() {
+        val read = ImageAnalysis("Shopping list\nmilk\neggs", emptyList(), failed = false)
+        assertEquals(ItemAction.BUY, assemble(images = listOf("/x.jpg"), analysis = read).single().action)
+    }
+
+    @Test fun `photos are read as one`() {
+        val both = ImageAnalysis.combine(
+            listOf(
+                ImageAnalysis("one", listOf("Book", "Paper"), failed = false),
+                ImageAnalysis(null, listOf("Dog", "Book"), failed = true),
+            ),
+        )
+        assertEquals("one", both.text)
+        assertEquals("one", both.keyText)
+        assertEquals(listOf("Book", "Dog", "Paper"), both.labels)
+        assertTrue(both.failed)
     }
 
     @Test fun `an unreadable photo is still a post and is retried`() {
-        val drafts = assemble(image = "/x.jpg", analysis = null)
+        val drafts = assemble(images = listOf("/x.jpg"), analysis = null)
         assertTrue(drafts.single().needsAnalysis)
         assertTrue(drafts.single().canSave)
     }

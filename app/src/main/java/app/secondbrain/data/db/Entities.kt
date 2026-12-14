@@ -14,7 +14,9 @@ data class ItemEntity(
     val title: String? = null,
     val body: String = "",
     val url: String? = null,
+    /** The first photo, used as the cover. */
     val imagePath: String? = null,
+    /** Everything read from the photos, for searching. */
     val ocrText: String? = null,
     /** Comma separated image labels. */
     val imageLabels: String? = null,
@@ -42,4 +44,12 @@ data class ItemEntity(
     @ColumnInfo(defaultValue = "0") val taggerVersion: Int = 0,
     val createdAt: Long,
     val updatedAt: Long,
-)
+    /** Newline separated paths of the photos after the first. */
+    @ColumnInfo(defaultValue = "") val morePhotos: String = "",
+    /** The part of [ocrText] worth showing and tagging; empty when none of it is, null when not chosen. */
+    val photoText: String? = null,
+    /** Set while the user keeps this on top. */
+    val pinnedAt: Long? = null,
+) {
+    val photos: List<String> get() = listOfNotNull(imagePath) + morePhotos.split('\n').filter { it.isNotEmpty() }
+}

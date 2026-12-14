@@ -24,7 +24,7 @@ interface ItemDao {
     @Query("SELECT id FROM items WHERE taggerVersion < :version")
     suspend fun getTaggedBefore(version: Int): List<Long>
 
-    @Query("SELECT COUNT(*) FROM items WHERE imagePath = :path")
+    @Query("SELECT COUNT(*) FROM items WHERE imagePath = :path OR instr(morePhotos, :path) > 0")
     suspend fun countImageUses(path: String): Int
 
     @Insert
@@ -39,4 +39,11 @@ interface ItemDao {
 
     @Query("DELETE FROM items WHERE id = :id")
     suspend fun delete(id: Long)
+
+    /** One item takes over another, or neither changes. */
+    @Transaction
+    suspend fun replace(kept: ItemEntity, goneId: Long) {
+        update(kept)
+        delete(goneId)
+    }
 }

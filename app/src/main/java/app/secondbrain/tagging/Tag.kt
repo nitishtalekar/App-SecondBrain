@@ -9,6 +9,12 @@ enum class ItemType { TEXT, LINK, IMAGE }
 enum class TagKind {
     /** Added or written (#hashtag) by the user. */
     MINE,
+    /** The sort of thought: idea, question, worry... */
+    THOUGHT,
+    /** Someone named in the text. */
+    PERSON,
+    /** A project named in the text. */
+    PROJECT,
     /** Matched by the tag rules. */
     TOPIC,
     /** A word or name lifted from the content itself. */

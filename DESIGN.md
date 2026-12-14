@@ -303,9 +303,10 @@ Navigation is a bottom bar on compact widths and a navigation rail from 600dp wi
 
 Tab screens open with a header at least 72dp tall. The primary action sits at the bottom of the screen, within thumb reach. Lists are flat rows with 12dp vertical padding, separated by inset hairlines; chips wrap or scroll horizontally.
 
-- **Add:** a centred column: "What's on your mind?", a short writing box, **Upload photo** and **Take photo** side by side, then **Add to brain**. Review is a stack of post cards above one **Save** button.
+- **Add:** a centred column: "What's on your mind?" (hidden while the keyboard is up), a short writing box with the **Split into thoughts** chip, **Add photos** and **Take photo** side by side, then **Add to brain**. Words save at once with an Undo message; photos get a review, a stack of post cards above one **Save** button.
+- **Collections:** flat rows of icon, name and count under Thoughts, Lists, People and Projects. A collection opens as a list; Ideas is a card board, the journal and timelines are dated cards.
 - **Library:** search field, suggested tags while typing, a four-column grid of filter tiles with icons, then every item as a staggered grid of cards (two columns on a phone) or as rows, switched in the header. The order is shuffled once per launch; typed words rank by match.
-- **Settings:** Appearance, Tags and Privacy as cards that open in place, closed to begin with. Every tab has the Settings button at the top right.
+- **Settings:** Appearance, Capture, Tags and Privacy as cards that open in place, closed to begin with. Every tab has the Settings button at the top right.
 - **Brain:** the globe fills the screen above a rail of cluster chips. A selected cluster opens a panel, below the globe (52% of height) when taller than wide, or beside it (360dp) when wider than tall.
 - **Detail:** back, Advanced, the content, and at most one button (complete or undo).
 
@@ -358,7 +359,7 @@ Calm and plain: stock Material 3 components themed through colour, type and shap
 - **Editor and tag dialog:** stock filled Material fields.
 
 ### Navigation
-Three destinations (Add, Library, Brain) with labels and their own icons (lightbulb, books, network; outlined, filled when selected; `res/drawable/ic_tab_*`), on surface-container-low. Pushed screens (Detail, Settings) hide it and show a back arrow. Screen changes cross-fade (220ms in, 120ms out).
+Four destinations (Add, Library, Collections, Brain) with labels and their own icons (lightbulb, books, four squares, network; outlined, filled when selected; `res/drawable/ic_tab_*`), on surface-container-low. Pushed screens (Detail, Settings) hide it and show a back arrow. Screen changes cross-fade (220ms in, 120ms out).
 
 ### Item row
 A 52dp rounded thumbnail (type icon behind any image), a title of up to two lines, an optional snippet, then status and up to three tags. Actionable items end in a 28dp completion circle: accent and open while waiting, `primary` and filled when done. A completed title is struck through in Faded Ink.

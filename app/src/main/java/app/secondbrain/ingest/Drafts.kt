@@ -17,22 +17,21 @@ data class Draft(
     val type: ItemType,
     val body: String = "",
     val url: String? = null,
-    val imagePath: String? = null,
+    /** The photos of this post; the first is its cover. */
+    val imagePaths: List<String> = emptyList(),
     val ocrText: String? = null,
+    /** The important part of [ocrText], which the user may correct. Null when nothing was read. */
+    val photoText: String? = null,
     val imageLabels: List<String> = emptyList(),
     val meta: LinkMetadata? = null,
     /** Everything suggested, plus anything the user typed in. */
     val tags: List<Tag> = emptyList(),
-    /** Topics found by a sibling post, such as the text read from a photo. */
-    val borrowed: List<Tag> = emptyList(),
     /** Names the user switched off; they will not be saved. */
     val removed: Set<String> = emptySet(),
     val action: ItemAction? = null,
     /** True once the user picked (or cleared) the action, so re-tagging leaves it alone. */
     val actionChosen: Boolean = false,
     val done: Boolean = false,
-    val groupId: String? = null,
-    val scanned: Boolean = false,
     /** The page or photo couldn't be read; try again after saving. */
     val needsAnalysis: Boolean = false,
     val createdAt: Long,
@@ -49,9 +48,8 @@ data class Draft(
         pageDescription = meta?.description,
         pageKeywords = meta?.keywords,
         siteName = meta?.siteName,
-        ocrText = ocrText,
+        ocrText = photoText?.takeIf { it.isNotBlank() },
         imageLabels = imageLabels,
-        scanned = scanned,
         createdAt = createdAt,
     )
 
@@ -60,7 +58,7 @@ data class Draft(
         val result = engine.tag(tagInput())
         val typed = tags.filter { it.why == TYPED }
         return copy(
-            tags = (typed + result.tags + borrowed).distinctBy { it.name }.sortedBy { it.kind.ordinal },
+            tags = (typed + result.tags).distinctBy { it.name }.sortedBy { it.kind.ordinal },
             action = if (actionChosen) action else result.action,
         )
     }
@@ -80,8 +78,10 @@ data class Draft(
         type = type,
         body = body.trim(),
         url = url,
-        imagePath = imagePath,
+        imagePath = imagePaths.firstOrNull(),
+        morePhotos = imagePaths.drop(1).joinToString("\n"),
         ocrText = ocrText,
+        photoText = photoText?.trim(),
         imageLabels = imageLabels.joinToString(",").ifEmpty { null },
         linkTitle = meta?.title,
         linkDescription = meta?.description,
@@ -92,9 +92,7 @@ data class Draft(
         removedTags = removed.joinToString(","),
         action = action,
         completedAt = now.takeIf { done && action != null },
-        groupId = groupId,
         needsAnalysis = needsAnalysis,
-        scanned = scanned,
         taggerVersion = TagEngine.VERSION,
         createdAt = createdAt,
         updatedAt = now,
@@ -105,15 +103,12 @@ data class Draft(
     }
 }
 
-/** What was read from a capture, turned into the posts to review. Pure, so it is easy to test. */
+/** What was read from a capture, turned into the post to review. Pure, so it is easy to test. */
 object DraftAssembler {
-
-    private const val MIN_LETTERS = 12
-    private const val MIN_WORDS = 3
 
     fun assemble(
         text: String,
-        imagePath: String?,
+        imagePaths: List<String>,
         analysis: ImageAnalysis?,
         meta: LinkMetadata?,
         engine: TagEngine,
@@ -121,49 +116,30 @@ object DraftAssembler {
         newKey: () -> String = { UUID.randomUUID().toString() },
     ): List<Draft> {
         val written = text.trim()
-        val drafts = if (imagePath != null) {
-            val read = analysis?.text?.trim()?.takeIf { it.isNotEmpty() }
-            // A photo with real text in it becomes two posts: the picture, and the words.
-            val separate = read != null && isMeaningfulText(read)
-            val group = if (separate) newKey() else null
-            val photo = Draft(
+        val draft = if (imagePaths.isNotEmpty()) {
+            // Note, photos and the words in them are one post.
+            Draft(
                 key = newKey(),
                 type = ItemType.IMAGE,
                 body = written,
-                imagePath = imagePath,
-                ocrText = read.takeUnless { separate },
+                imagePaths = imagePaths,
+                ocrText = analysis?.text,
+                photoText = analysis?.keyText?.takeIf { analysis.text != null },
                 imageLabels = analysis?.labels.orEmpty(),
-                groupId = group,
                 needsAnalysis = analysis == null || analysis.failed,
                 createdAt = now,
             )
-            val words = if (separate) {
-                Draft(key = newKey(), type = ItemType.TEXT, body = read!!, scanned = true, groupId = group, createdAt = now)
-            } else null
-            listOfNotNull(photo, words)
         } else {
             val parsed = LinkParser.parse(written)
             when {
-                parsed.url != null -> listOf(
-                    Draft(
-                        key = newKey(), type = ItemType.LINK, body = parsed.note, url = parsed.url,
-                        meta = meta, needsAnalysis = meta == null, createdAt = now,
-                    ),
+                parsed.url != null -> Draft(
+                    key = newKey(), type = ItemType.LINK, body = parsed.note, url = parsed.url,
+                    meta = meta, needsAnalysis = meta == null, createdAt = now,
                 )
-                parsed.note.isNotBlank() -> listOf(Draft(key = newKey(), type = ItemType.TEXT, body = parsed.note, createdAt = now))
-                else -> emptyList()
+                parsed.note.isNotBlank() -> Draft(key = newKey(), type = ItemType.TEXT, body = parsed.note, createdAt = now)
+                else -> null
             }
         }
-        val tagged = drafts.map { it.retagged(engine) }
-        val words = tagged.firstOrNull { it.scanned } ?: return tagged
-        val topics = words.tags.filter { it.kind == TagKind.MINE || it.kind == TagKind.TOPIC }
-            .map { it.copy(why = "From the text in the photo") }
-        return tagged.map { if (it.type == ItemType.IMAGE) it.copy(borrowed = topics).retagged(engine) else it }
-    }
-
-    /** More than a stray logo or price tag. */
-    fun isMeaningfulText(text: String): Boolean {
-        val words = text.split(Regex("\\s+")).count { word -> word.count { it.isLetter() } >= 2 }
-        return words >= MIN_WORDS && text.count { it.isLetter() } >= MIN_LETTERS
+        return listOfNotNull(draft?.retagged(engine))
     }
 }

@@ -1,7 +1,9 @@
 package app.secondbrain.data
 
 import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -27,6 +29,31 @@ class SettingsRepository @Inject constructor(@ApplicationContext private val con
 
     suspend fun setLibraryLayout(layout: LibraryLayout) {
         context.dataStore.edit { it[layoutKey] = layout.name }
+    }
+
+    private val splitKey = booleanPreferencesKey("split_thoughts")
+
+    private val notificationKey = booleanPreferencesKey("capture_notification")
+
+    private val hiddenKey = stringSetPreferencesKey("hidden_subjects")
+
+    val splitThoughts: Flow<Boolean> = context.dataStore.data.map { it[splitKey] ?: false }
+
+    suspend fun setSplitThoughts(split: Boolean) {
+        context.dataStore.edit { it[splitKey] = split }
+    }
+
+    val captureNotification: Flow<Boolean> = context.dataStore.data.map { it[notificationKey] ?: false }
+
+    suspend fun setCaptureNotification(on: Boolean) {
+        context.dataStore.edit { it[notificationKey] = on }
+    }
+
+    /** Names the user said are not people or projects. */
+    val hiddenSubjects: Flow<Set<String>> = context.dataStore.data.map { it[hiddenKey].orEmpty() }
+
+    suspend fun hideSubject(name: String) {
+        context.dataStore.edit { it[hiddenKey] = it[hiddenKey].orEmpty() + name }
     }
 
     val themeMode: Flow<ThemeMode> = context.dataStore.data.map { prefs ->

@@ -1,7 +1,13 @@
 <resources>
+    <color name="widget_surface">#1C1C1C</color>
+    <color name="widget_text">#EDEDED</color>
     <style name="Theme.SecondBrain" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/paper</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+    <style name="Theme.SecondBrain.Capture" parent="Theme.SecondBrain">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
     </style>
 </resources>

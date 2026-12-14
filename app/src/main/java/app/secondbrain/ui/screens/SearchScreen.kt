@@ -95,6 +95,7 @@ fun SearchScreen(
     onOpen: (Long) -> Unit,
     onComplete: (Long, Boolean) -> Unit,
     onOpenSettings: () -> Unit,
+    onTimeline: (String) -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
@@ -162,7 +163,7 @@ fun SearchScreen(
                 ) {
                     item(key = "header", span = StaggeredGridItemSpan.FullLine) {
                         // The header brings its own gutters, so let it out of the grid's.
-                        SearchHeader(state, viewModel, Modifier.bleed(Spacing.gutter))
+                        SearchHeader(state, viewModel, onTimeline, Modifier.bleed(Spacing.gutter))
                     }
                     items(state.results, key = { it.entry.id }) { hit ->
                         FeedCard(
@@ -175,7 +176,7 @@ fun SearchScreen(
                     }
                 }
                 else -> LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, contentPadding = PaddingValues(bottom = Spacing.xl)) {
-                    item(key = "header") { SearchHeader(state, viewModel) }
+                    item(key = "header") { SearchHeader(state, viewModel, onTimeline) }
                     itemsIndexed(state.results, key = { _, hit -> hit.entry.id }) { index, hit ->
                         Column(Modifier.animateItem()) {
                             EntryRow(
@@ -204,7 +205,12 @@ private fun Modifier.bleed(by: Dp) = layout { measurable, constraints ->
 /** Everything above the items: chosen and suggested tags, the filter tiles and the match count. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SearchHeader(state: SearchUiState, viewModel: SearchViewModel, modifier: Modifier = Modifier) {
+private fun SearchHeader(
+    state: SearchUiState,
+    viewModel: SearchViewModel,
+    onTimeline: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val params = state.params
     Column(modifier.fillMaxWidth()) {
         if (params.tags.isNotEmpty()) {
@@ -217,6 +223,11 @@ private fun SearchHeader(state: SearchUiState, viewModel: SearchViewModel, modif
                         trailingIcon = { Icon(Icons.Rounded.Close, contentDescription = "Remove filter", Modifier.size(18.dp)) },
                     )
                 }
+            }
+        }
+        params.tags.singleOrNull()?.let { tag ->
+            TextButton(onClick = { onTimeline(tag) }, Modifier.padding(horizontal = Spacing.s)) {
+                Text("See ${tagLabel(tag)} over time")
             }
         }
         if (state.suggestions.isNotEmpty()) {

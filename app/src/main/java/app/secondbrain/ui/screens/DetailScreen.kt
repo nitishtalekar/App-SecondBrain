@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,18 +21,25 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.CallMerge
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -68,7 +76,9 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.secondbrain.data.Entry
+import app.secondbrain.data.MAX_PHOTOS
 import app.secondbrain.data.labelList
+import app.secondbrain.data.shownPhotoText
 import app.secondbrain.tagging.ItemType
 import app.secondbrain.tagging.TagKind
 import app.secondbrain.tagging.Text as TextTools
@@ -97,6 +107,8 @@ fun DetailScreen(
     val ui by viewModel.uiState.collectAsStateWithLifecycle()
     LaunchedEffect(ui.gone) { if (ui.gone) onBack() }
     val entry = ui.entry ?: return
+    val mergeFailed by viewModel.mergeFailed.collectAsStateWithLifecycle()
+    var merging by rememberSaveable { mutableStateOf(false) }
 
     var advanced by rememberSaveable { mutableStateOf(false) }
     var editing by rememberSaveable { mutableStateOf(false) }
@@ -105,7 +117,7 @@ fun DetailScreen(
         Editor(
             entry,
             onClose = { editing = false },
-            onSave = { title, body, url -> viewModel.save(title, body, url); editing = false },
+            onSave = { title, body, url, photoText -> viewModel.save(title, body, url, photoText); editing = false },
         )
         return
     }
@@ -114,6 +126,12 @@ fun DetailScreen(
         Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.xs, vertical = Spacing.s)) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") }
             Box(Modifier.weight(1f))
+            IconButton(onClick = { viewModel.setPinned(!entry.pinned) }) {
+                Icon(
+                    if (entry.pinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin,
+                    contentDescription = if (entry.pinned) "Unpin" else "Pin to top",
+                )
+            }
             IconButton(onClick = { advanced = true }) { Icon(Icons.Rounded.Tune, contentDescription = "Advanced") }
         }
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
@@ -125,7 +143,14 @@ fun DetailScreen(
                     .padding(horizontal = Spacing.gutter)
                     .padding(bottom = Spacing.xl),
                 verticalArrangement = spacedBy(Spacing.m),
-            ) { Content(entry) }
+            ) {
+                Content(entry)
+                if (ui.similar.isNotEmpty()) {
+                    HorizontalDivider(Modifier.padding(top = Spacing.s), color = MaterialTheme.colorScheme.outlineVariant)
+                    SectionLabel("Related")
+                    Column { ui.similar.forEach { other -> OtherRow(other) { onOpenItem(other.id) } } }
+                }
+            }
         }
         entry.item.action?.let { action ->
             val button = Modifier
@@ -156,22 +181,76 @@ fun DetailScreen(
             onEdit = { advanced = false; editing = true },
             onOpenTag = { advanced = false; onOpenTag(it) },
             onOpenItem = { advanced = false; onOpenItem(it) },
+            onMerge = { advanced = false; merging = true },
         )
     }
+    if (merging) {
+        MergeDialog(ui.others, onDismiss = { merging = false }) { merging = false; viewModel.merge(it) }
+    }
+    if (mergeFailed) {
+        AlertDialog(
+            onDismissRequest = viewModel::dismissMergeFailed,
+            title = { Text("Couldn't merge these") },
+            text = { Text("One post holds at most $MAX_PHOTOS photos.") },
+            confirmButton = { TextButton(onClick = viewModel::dismissMergeFailed) { Text("OK") } },
+        )
+    }
+}
+
+@Composable
+private fun OtherRow(other: Entry, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = spacedBy(12.dp),
+    ) {
+        Icon(other.item.type.icon(), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+        Text(other.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** Pick another item to fold into this one, then confirm: it can't be taken apart again. */
+@Composable
+private fun MergeDialog(others: List<Entry>, onDismiss: () -> Unit, onMerge: (Long) -> Unit) {
+    var query by rememberSaveable { mutableStateOf("") }
+    var chosen by rememberSaveable { mutableStateOf<Long?>(null) }
+    val picked = others.firstOrNull { it.id == chosen }
+    if (picked != null) {
+        AlertDialog(
+            onDismissRequest = { chosen = null },
+            title = { Text("Merge these two?") },
+            text = { Text("“${picked.title.take(80)}” moves into this item. They can't be separated afterwards.") },
+            confirmButton = { TextButton(onClick = { onMerge(picked.id) }) { Text("Merge") } },
+            dismissButton = { TextButton(onClick = { chosen = null }) { Text("Back") } },
+        )
+        return
+    }
+    val shown = others.filter { other ->
+        query.isBlank() || other.title.contains(query, ignoreCase = true) || other.item.body.contains(query, ignoreCase = true)
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Merge with") },
+        text = {
+            Column(verticalArrangement = spacedBy(Spacing.s)) {
+                TextField(query, { query = it }, singleLine = true, placeholder = { Text("Find an item") })
+                LazyColumn(Modifier.heightIn(max = 320.dp)) {
+                    items(shown, key = { it.id }) { other -> OtherRow(other) { chosen = other.id } }
+                }
+                if (shown.isEmpty()) Text("Nothing to merge with.")
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 @Composable
 private fun Content(entry: Entry) {
     val item = entry.item
     val uriHandler = LocalUriHandler.current
-    if (item.type == ItemType.IMAGE && item.imagePath != null) {
-        AsyncImage(
-            model = File(item.imagePath),
-            contentDescription = entry.title,
-            contentScale = ContentScale.FillWidth,
-            modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large),
-        )
-    }
+    val photos = item.photos
+    if (item.type == ItemType.IMAGE && photos.isNotEmpty()) Photos(photos, entry.title)
     val heading = item.title?.takeIf { it.isNotBlank() }
         ?: if (item.type == ItemType.LINK) item.linkTitle?.takeIf { it.isNotBlank() } else null
     if (heading != null) {
@@ -184,6 +263,12 @@ private fun Content(entry: Entry) {
             val style = if (brief) MaterialTheme.typography.headlineSmall
             else MaterialTheme.typography.bodyLarge
             Text(item.body, style = style)
+        }
+    }
+    item.shownPhotoText?.takeIf { item.type == ItemType.IMAGE }?.let { read ->
+        Column(verticalArrangement = spacedBy(Spacing.xs)) {
+            SectionLabel(if (photos.size > 1) "From the photos" else "From the photo")
+            SelectionContainer { Text(read, style = MaterialTheme.typography.bodyLarge) }
         }
     }
     if (item.type == ItemType.LINK && item.url != null) {
@@ -200,6 +285,36 @@ private fun Content(entry: Entry) {
     }
 }
 
+/** One photo keeps its own shape; several are swiped through in a square frame. */
+@Composable
+private fun Photos(paths: List<String>, description: String) {
+    if (paths.size == 1) {
+        AsyncImage(
+            model = File(paths.single()),
+            contentDescription = description,
+            contentScale = ContentScale.FillWidth,
+            modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large),
+        )
+        return
+    }
+    val pager = rememberPagerState { paths.size }
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = spacedBy(Spacing.xs)) {
+        HorizontalPager(pager, pageSpacing = Spacing.s, modifier = Modifier.fillMaxWidth().aspectRatio(1f)) { page ->
+            AsyncImage(
+                model = File(paths[page]),
+                contentDescription = "Photo ${page + 1} of ${paths.size}",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize().clip(MaterialTheme.shapes.large),
+            )
+        }
+        Text(
+            "${pager.currentPage + 1} of ${paths.size}",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun AdvancedSheet(
@@ -210,6 +325,7 @@ private fun AdvancedSheet(
     onEdit: () -> Unit,
     onOpenTag: (String) -> Unit,
     onOpenItem: (Long) -> Unit,
+    onMerge: () -> Unit,
 ) {
     val item = entry.item
     val colors = MaterialTheme.colorScheme
@@ -256,16 +372,7 @@ private fun AdvancedSheet(
             if (related.isNotEmpty()) {
                 HorizontalDivider(color = colors.outlineVariant)
                 SectionLabel("Saved together")
-                related.forEach { other ->
-                    Row(
-                        Modifier.fillMaxWidth().clickable { onOpenItem(other.id) }.heightIn(min = 48.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = spacedBy(12.dp),
-                    ) {
-                        Icon(other.item.type.icon(), contentDescription = null, tint = colors.primary)
-                        Text(other.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
+                related.forEach { other -> OtherRow(other) { onOpenItem(other.id) } }
             }
 
             HorizontalDivider(color = colors.outlineVariant)
@@ -277,7 +384,7 @@ private fun AdvancedSheet(
             item.url?.let { Fact("Address", it) }
             item.linkSiteName?.takeIf { it.isNotBlank() }?.let { Fact("Site", it) }
             item.linkDescription?.takeIf { it.isNotBlank() }?.let { Fact("About", it) }
-            item.ocrText?.takeIf { it.isNotBlank() }?.let { Fact("Text in photo", it) }
+            item.ocrText?.takeIf { it.isNotBlank() }?.let { Fact("All text in photo", it) }
             if (item.labelList().isNotEmpty()) Fact("Looks like", item.labelList().joinToString(", "))
             if (item.needsAnalysis) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -292,6 +399,10 @@ private fun AdvancedSheet(
             }
 
             HorizontalDivider(color = colors.outlineVariant)
+            OutlinedButton(onClick = onMerge, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.AutoMirrored.Rounded.CallMerge, contentDescription = null, Modifier.size(18.dp))
+                Text("Merge with another", Modifier.padding(start = Spacing.s))
+            }
             Row(horizontalArrangement = spacedBy(Spacing.s)) {
                 OutlinedButton(onClick = onEdit, modifier = Modifier.weight(1f)) {
                     Icon(Icons.Rounded.Edit, contentDescription = null, Modifier.size(18.dp))
@@ -313,7 +424,7 @@ private fun AdvancedSheet(
             title = { Text("Delete this?") },
             text = {
                 Text(
-                    if (item.type == ItemType.IMAGE) "The photo is removed from Second Brain. This can't be undone."
+                    if (item.type == ItemType.IMAGE) "Its photos are removed from Second Brain. This can't be undone."
                     else "It is removed from this device. This can't be undone.",
                 )
             },
@@ -376,11 +487,13 @@ private fun Fact(label: String, value: String) {
 }
 
 @Composable
-private fun Editor(entry: Entry, onClose: () -> Unit, onSave: (String?, String, String?) -> Unit) {
+private fun Editor(entry: Entry, onClose: () -> Unit, onSave: (String?, String, String?, String?) -> Unit) {
     val item = entry.item
     var title by rememberSaveable { mutableStateOf(item.title.orEmpty()) }
     var body by rememberSaveable { mutableStateOf(item.body) }
     var url by rememberSaveable { mutableStateOf(item.url.orEmpty()) }
+    var photoText by rememberSaveable { mutableStateOf(item.shownPhotoText.orEmpty()) }
+    val hasPhotoText = item.type == ItemType.IMAGE && !item.ocrText.isNullOrBlank()
     val colors = TextFieldDefaults.colors(
         focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
         unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
@@ -391,7 +504,7 @@ private fun Editor(entry: Entry, onClose: () -> Unit, onSave: (String?, String, 
             IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, contentDescription = "Discard changes") }
             Text("Edit", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
             TextButton(
-                onClick = { onSave(title, body, url.takeIf { item.type == ItemType.LINK }) },
+                onClick = { onSave(title, body, url.takeIf { item.type == ItemType.LINK }, photoText.takeIf { hasPhotoText }) },
                 enabled = item.type != ItemType.TEXT || body.isNotBlank(),
             ) { Text("Save") }
         }
@@ -406,8 +519,15 @@ private fun Editor(entry: Entry, onClose: () -> Unit, onSave: (String?, String, 
             TextField(
                 body, { body = it },
                 label = { Text(if (item.type == ItemType.TEXT) "Note" else "Note (optional)") },
-                minLines = 6, colors = colors, modifier = Modifier.fillMaxWidth(),
+                minLines = if (hasPhotoText) 3 else 6, colors = colors, modifier = Modifier.fillMaxWidth(),
             )
+            if (hasPhotoText) {
+                TextField(
+                    photoText, { photoText = it },
+                    label = { Text("Text from the photo") },
+                    minLines = 3, colors = colors, modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
     }
 }

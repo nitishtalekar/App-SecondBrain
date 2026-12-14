@@ -17,11 +17,13 @@ class DraftBuilder @Inject constructor(
     private val links: LinkMetadataFetcher,
     private val rules: TagRulesRepository,
 ) {
-    suspend fun build(text: String, imagePath: String?): List<Draft> = withContext(Dispatchers.Default) {
-        val analysis = imagePath?.let { path -> attempt { analyzer.analyze(path) } }
-        val url = if (imagePath == null) LinkParser.parse(text).url else null
+    suspend fun build(text: String, imagePaths: List<String>): List<Draft> = withContext(Dispatchers.Default) {
+        val analysis = imagePaths.takeIf { it.isNotEmpty() }?.let { paths ->
+            ImageAnalysis.combine(paths.map { attempt { analyzer.analyze(it) } ?: ImageAnalysis(null, emptyList(), failed = true) })
+        }
+        val url = if (imagePaths.isEmpty()) LinkParser.parse(text).url else null
         val meta = url?.let { attempt { links.fetch(it) } }
-        DraftAssembler.assemble(text, imagePath, analysis, meta, rules.engine(), System.currentTimeMillis())
+        DraftAssembler.assemble(text, imagePaths, analysis, meta, rules.engine(), System.currentTimeMillis())
     }
 
     private inline fun <T> attempt(block: () -> T): T? = try {

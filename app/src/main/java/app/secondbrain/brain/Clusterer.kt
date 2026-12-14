@@ -30,6 +30,10 @@ object Clusterer {
 
     private val weights = mapOf(
         TagKind.MINE to 1.4,
+        TagKind.THOUGHT to 0.6,
+        // A name or project mentioned once is not yet a group.
+        TagKind.PERSON to 0.9,
+        TagKind.PROJECT to 0.9,
         TagKind.TOPIC to 1.0,
         TagKind.KEYWORD to 0.55,
         TagKind.SOURCE to 0.4,

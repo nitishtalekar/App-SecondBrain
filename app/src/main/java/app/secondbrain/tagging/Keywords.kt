@@ -58,6 +58,9 @@ object Keywords {
         return found.entries.sortedByDescending { it.value }.take(limit).map { it.key }
     }
 
+    /** Too ordinary to name or describe anything. */
+    fun isStopword(word: String): Boolean = word.lowercase() in STOPWORDS
+
     fun hashtags(text: String): List<String> =
         hashtagRegex.findAll(stripUrls(text)).map { normalizeTag(it.groupValues[1]) }.filter { it.isNotEmpty() }.distinct().toList()
 

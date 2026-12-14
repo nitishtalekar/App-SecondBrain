@@ -15,9 +15,11 @@ android {
         applicationId = "app.secondbrain"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.0"
+        versionCode = 3
+        versionName = "1.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // The recognition libraries are large; 32-bit x86 is left out as no phone needs it.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
 
     buildTypes {
@@ -74,6 +76,7 @@ dependencies {
 
     implementation(libs.mlkit.image.labeling)
     implementation(libs.mlkit.text.recognition)
+    implementation(libs.mediapipe.vision)
     implementation(libs.jsoup)
     implementation(libs.exif)
 

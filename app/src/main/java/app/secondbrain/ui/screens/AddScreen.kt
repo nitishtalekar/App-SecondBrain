@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
@@ -81,6 +84,7 @@ import app.secondbrain.tagging.Text as TextTools
 import app.secondbrain.tagging.tagLabel
 import app.secondbrain.ui.AddUiState
 import app.secondbrain.ui.AddViewModel
+import app.secondbrain.data.MAX_PHOTOS
 import app.secondbrain.ui.components.AddTagDialog
 import app.secondbrain.ui.components.SectionLabel
 import app.secondbrain.ui.components.SettingsButton
@@ -112,17 +116,18 @@ fun AddScreen(viewModel: AddViewModel, onOpenSettings: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Composer(state: AddUiState, viewModel: AddViewModel) {
     val focusManager = LocalFocusManager.current
     var cameraTarget by rememberSaveable { mutableStateOf<String?>(null) }
 
-    val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) viewModel.attach(uri)
+    val pickPhotos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PHOTOS)) { uris ->
+        viewModel.attach(uris)
     }
     val takePhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         val target = cameraTarget
-        if (ok && target != null) viewModel.attach(Uri.parse(target))
+        if (ok && target != null) viewModel.attach(listOf(Uri.parse(target)))
     }
     BackHandler(enabled = state.analysing) { viewModel.cancelAnalysis() }
 
@@ -136,12 +141,15 @@ private fun Composer(state: AddUiState, viewModel: AddViewModel) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = spacedBy(Spacing.m),
         ) {
-            Text(
-                "What's on your mind?",
-                style = MaterialTheme.typography.headlineMedium,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(bottom = Spacing.s).semantics { heading() },
-            )
+            // Typing needs the room, so the headline makes way for the keyboard.
+            if (!WindowInsets.isImeVisible) {
+                Text(
+                    "What's on your mind?",
+                    style = MaterialTheme.typography.headlineMedium,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(bottom = Spacing.s).semantics { heading() },
+                )
+            }
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainer,
                 shape = MaterialTheme.shapes.large,
@@ -154,7 +162,7 @@ private fun Composer(state: AddUiState, viewModel: AddViewModel) {
                         enabled = !state.analysing,
                         placeholder = {
                             Text(
-                                "Write a thought, add a link, or upload a photo",
+                                "Write a thought, add a link, or add photos",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = MaterialTheme.typography.bodyLarge.fontWeight,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -167,46 +175,65 @@ private fun Composer(state: AddUiState, viewModel: AddViewModel) {
                         modifier = Modifier.fillMaxWidth().heightIn(min = 152.dp, max = 240.dp),
                     )
                     if (state.importing) LinearProgressIndicator(Modifier.fillMaxWidth().padding(Spacing.m))
-                    state.imagePath?.let { path ->
-                        Box(Modifier.padding(Spacing.m)) {
-                            AsyncImage(
-                                model = File(path),
-                                contentDescription = "Attached photo",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.size(112.dp).clip(MaterialTheme.shapes.medium),
-                            )
-                            IconButton(
-                                onClick = viewModel::removeImage,
-                                enabled = !state.analysing,
-                                modifier = Modifier.align(Alignment.TopEnd),
-                                colors = IconButtonDefaults.iconButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.inverseSurface,
-                                    contentColor = MaterialTheme.colorScheme.inverseOnSurface,
-                                ),
-                            ) { Icon(Icons.Rounded.Close, contentDescription = "Remove photo", Modifier.size(20.dp)) }
+                    if (state.imagePaths.isNotEmpty()) {
+                        LazyRow(contentPadding = PaddingValues(Spacing.m), horizontalArrangement = spacedBy(Spacing.s)) {
+                            items(state.imagePaths, key = { it }) { path ->
+                                Box {
+                                    AsyncImage(
+                                        model = File(path),
+                                        contentDescription = "Attached photo",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.size(112.dp).clip(MaterialTheme.shapes.medium),
+                                    )
+                                    IconButton(
+                                        onClick = { viewModel.removeImage(path) },
+                                        enabled = !state.analysing,
+                                        modifier = Modifier.align(Alignment.TopEnd),
+                                        colors = IconButtonDefaults.iconButtonColors(
+                                            containerColor = MaterialTheme.colorScheme.inverseSurface,
+                                            contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                                        ),
+                                    ) { Icon(Icons.Rounded.Close, contentDescription = "Remove photo", Modifier.size(20.dp)) }
+                                }
+                            }
                         }
                     }
-                    if (state.text.isNotEmpty() || state.imagePath != null) {
-                        TextButton(
-                            onClick = viewModel::discard,
-                            enabled = !state.analysing,
-                            modifier = Modifier.align(Alignment.End).padding(horizontal = Spacing.s),
-                        ) { Text("Clear") }
+                    Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.s), verticalAlignment = Alignment.CenterVertically) {
+                        // Photos and their note are always one post.
+                        if (state.imagePaths.isEmpty()) {
+                            FilterChip(
+                                selected = state.split,
+                                onClick = { viewModel.setSplit(!state.split) },
+                                label = { Text("Split into thoughts") },
+                                leadingIcon = if (state.split) {
+                                    { Icon(Icons.Rounded.Check, null, Modifier.size(FilterChipDefaults.IconSize)) }
+                                } else null,
+                            )
+                        }
+                        Box(Modifier.weight(1f))
+                        if (state.text.isNotEmpty() || state.imagePaths.isNotEmpty()) {
+                            TextButton(onClick = viewModel::discard, enabled = !state.analysing) { Text("Clear") }
+                        }
                     }
                 }
             }
             Row(horizontalArrangement = spacedBy(Spacing.s)) {
-                AttachOption(Icons.Rounded.PhotoLibrary, "Upload photo", enabled = !state.analysing, Modifier.weight(1f)) {
-                    pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                val canAttach = !state.analysing && !state.importing && state.photoSpace > 0
+                AttachOption(Icons.Rounded.PhotoLibrary, "Add photos", enabled = canAttach, Modifier.weight(1f)) {
+                    pickPhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 }
-                AttachOption(Icons.Rounded.PhotoCamera, "Take photo", enabled = !state.analysing, Modifier.weight(1f)) {
+                AttachOption(Icons.Rounded.PhotoCamera, "Take photo", enabled = canAttach, Modifier.weight(1f)) {
                     val (_, uri) = viewModel.newCaptureTarget()
                     cameraTarget = uri.toString()
                     takePhoto.launch(uri)
                 }
             }
             Button(
-                onClick = { focusManager.clearFocus(); viewModel.analyse() },
+                // The keyboard stays up for words, so the next thought can follow.
+                onClick = {
+                    if (state.imagePaths.isNotEmpty()) focusManager.clearFocus()
+                    viewModel.send()
+                },
                 enabled = state.canAnalyse,
                 // Lights up in the accent once there is something to add.
                 colors = ButtonDefaults.buttonColors(
@@ -219,7 +246,7 @@ private fun Composer(state: AddUiState, viewModel: AddViewModel) {
                     CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                     Text("Reading…", Modifier.padding(start = Spacing.s))
                 } else {
-                    Text("Add to brain")
+                    Text(if (state.split && state.thoughts > 1) "Add ${state.thoughts} thoughts" else "Add to brain")
                 }
             }
         }
@@ -273,18 +300,17 @@ private fun Review(state: AddUiState, viewModel: AddViewModel, onOpenSettings: (
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { confirmDiscard = false },
             title = { Text("Discard this?") },
-            text = { Text("Nothing has been saved yet. The text and photo will be cleared.") },
+            text = { Text("Nothing has been saved yet. The text and photos will be cleared.") },
             confirmButton = { TextButton(onClick = { confirmDiscard = false; viewModel.discard() }) { Text("Discard") } },
             dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text("Keep editing") } },
         )
     }
 }
 
-private fun Draft.kindLabel(): String = when {
-    type == ItemType.IMAGE -> "Photo"
-    type == ItemType.LINK -> "Link"
-    scanned -> "Text from the photo"
-    else -> "Note"
+private fun Draft.kindLabel(): String = when (type) {
+    ItemType.IMAGE -> if (imagePaths.size > 1) "${imagePaths.size} photos" else "Photo"
+    ItemType.LINK -> "Link"
+    ItemType.TEXT -> "Note"
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -302,13 +328,12 @@ private fun DraftCard(draft: Draft, viewModel: AddViewModel, modifier: Modifier 
                     Icon(Icons.Rounded.Close, contentDescription = "Remove this item")
                 }
             }
-            if (draft.type == ItemType.IMAGE && draft.imagePath != null) {
-                AsyncImage(
-                    model = File(draft.imagePath),
-                    contentDescription = "Photo to be saved",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxWidth().height(200.dp).clip(MaterialTheme.shapes.medium),
-                )
+            if (draft.imagePaths.size == 1) {
+                DraftPhoto(draft.imagePaths.single(), Modifier.fillMaxWidth().height(200.dp))
+            } else if (draft.imagePaths.size > 1) {
+                LazyRow(horizontalArrangement = spacedBy(Spacing.s)) {
+                    items(draft.imagePaths, key = { it }) { DraftPhoto(it, Modifier.size(160.dp)) }
+                }
             }
             if (draft.type == ItemType.LINK) {
                 Column(verticalArrangement = spacedBy(2.dp)) {
@@ -328,22 +353,14 @@ private fun DraftCard(draft: Draft, viewModel: AddViewModel, modifier: Modifier 
                     }
                 }
             }
-            TextField(
-                value = draft.body,
-                onValueChange = { viewModel.setBody(draft.key, it) },
-                placeholder = { Text(if (draft.type == ItemType.TEXT) "Note" else "Add a note (optional)") },
-                maxLines = 10,
-                textStyle = MaterialTheme.typography.bodyLarge,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                shape = MaterialTheme.shapes.medium,
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = colors.surfaceContainerHigh,
-                    unfocusedContainerColor = colors.surfaceContainerHigh,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                ),
-                modifier = Modifier.fillMaxWidth(),
-            )
+            DraftField(
+                draft.body,
+                placeholder = if (draft.type == ItemType.TEXT) "Note" else "Add a note (optional)",
+            ) { viewModel.setBody(draft.key, it) }
+            draft.photoText?.let { read ->
+                SectionLabel(if (draft.imagePaths.size > 1) "Text from the photos" else "Text from the photo")
+                DraftField(read, placeholder = "Nothing worth keeping was found") { viewModel.setPhotoText(draft.key, it) }
+            }
 
             SectionLabel("Is it waiting on you?")
             ActionChips(draft.action) { viewModel.chooseAction(draft.key, it) }
@@ -391,6 +408,37 @@ private fun DraftCard(draft: Draft, viewModel: AddViewModel, modifier: Modifier 
     if (addingTag) {
         AddTagDialog(onDismiss = { addingTag = false }) { viewModel.addTags(draft.key, it); addingTag = false }
     }
+}
+
+@Composable
+private fun DraftPhoto(path: String, modifier: Modifier = Modifier) {
+    AsyncImage(
+        model = File(path),
+        contentDescription = "Photo to be saved",
+        contentScale = ContentScale.Crop,
+        modifier = modifier.clip(MaterialTheme.shapes.medium),
+    )
+}
+
+@Composable
+private fun DraftField(value: String, placeholder: String, onChange: (String) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    TextField(
+        value = value,
+        onValueChange = onChange,
+        placeholder = { Text(placeholder) },
+        maxLines = 10,
+        textStyle = MaterialTheme.typography.bodyLarge,
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+        shape = MaterialTheme.shapes.medium,
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = colors.surfaceContainerHigh,
+            unfocusedContainerColor = colors.surfaceContainerHigh,
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 /** Pick what the item is waiting for; tapping the chosen one clears it. */

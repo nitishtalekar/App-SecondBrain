@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
@@ -42,12 +43,16 @@ import app.secondbrain.R
 import app.secondbrain.ui.components.dotGrid
 import app.secondbrain.ui.screens.AddScreen
 import app.secondbrain.ui.screens.BrainScreen
+import app.secondbrain.ui.screens.CollectionsScreen
+import app.secondbrain.ui.screens.ShelfScreen
 import app.secondbrain.ui.screens.DetailScreen
 import app.secondbrain.ui.screens.SearchScreen
 import app.secondbrain.ui.screens.SettingsScreen
 import app.secondbrain.ui.screens.TagRuleScreen
 import app.secondbrain.ui.screens.TagRulesScreen
 import kotlin.reflect.KClass
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 
 private class Tab(
@@ -61,6 +66,7 @@ private class Tab(
 private val tabs = listOf(
     Tab(AddRoute, AddRoute::class, "Add", R.drawable.ic_tab_add, R.drawable.ic_tab_add_filled),
     Tab(SearchRoute, SearchRoute::class, "Library", R.drawable.ic_tab_search, R.drawable.ic_tab_search_filled),
+    Tab(CollectionsRoute, CollectionsRoute::class, "Collections", R.drawable.ic_tab_collections, R.drawable.ic_tab_collections_filled),
     Tab(BrainRoute, BrainRoute::class, "Brain", R.drawable.ic_tab_brain, R.drawable.ic_tab_brain_filled),
 )
 
@@ -92,13 +98,26 @@ fun AppRoot(viewModel: AppViewModel, addViewModel: AddViewModel) {
     }
 
     LaunchedEffect(Unit) {
-        merge(viewModel.messages, addViewModel.messages).collect { message ->
-            snackbar.currentSnackbarData?.dismiss()
-            val saved = message.startsWith("Saved") && message.endsWith("brain")
-            val result = snackbar.showSnackbar(message, actionLabel = "View".takeIf { saved }, duration = SnackbarDuration.Short)
+        // Collected apart from showing, so a newer message replaces the one on screen.
+        merge(viewModel.messages.map { Notice(it) }, addViewModel.messages).collectLatest { notice ->
+            val label = when {
+                notice.undo != null -> "Undo"
+                notice.canView -> "View"
+                else -> null
+            }
+            val result = snackbar.showSnackbar(
+                notice.text,
+                actionLabel = label,
+                duration = if (label == null) SnackbarDuration.Short else SnackbarDuration.Long,
+            )
             if (result == SnackbarResult.ActionPerformed) {
-                brainViewModel.select(null)
-                switchTo(BrainRoute)
+                val undo = notice.undo
+                if (undo != null) {
+                    addViewModel.undo(undo)
+                } else {
+                    brainViewModel.select(null)
+                    switchTo(BrainRoute)
+                }
             }
         }
     }
@@ -120,7 +139,8 @@ fun AppRoot(viewModel: AppViewModel, addViewModel: AddViewModel) {
         ),
         containerColor = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onBackground,
-        snackbarHost = { SnackbarHost(snackbar) },
+        // Lifted clear of the keyboard, which stays up while you add one thought after another.
+        snackbarHost = { SnackbarHost(snackbar, Modifier.imePadding()) },
         bottomBar = {
             if (current != null && !wide) {
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
@@ -166,12 +186,24 @@ fun AppRoot(viewModel: AppViewModel, addViewModel: AddViewModel) {
                     switchTo(SearchRoute)
                 }
                 composable<AddRoute> { AddScreen(addViewModel, onOpenSettings = openSettings) }
+                val openShelf: (ShelfRoute) -> Unit = { route -> navController.navigate(route) { launchSingleTop = true } }
+                composable<CollectionsRoute> {
+                    CollectionsScreen(
+                        onOpenShelf = { openShelf(ShelfRoute(shelf = it.name)) },
+                        onOpenSubject = { openShelf(ShelfRoute(tag = it)) },
+                        onOpenSettings = openSettings,
+                    )
+                }
+                composable<ShelfRoute> {
+                    ShelfScreen(onBack = back, onOpen = open, onComplete = viewModel::setCompleted)
+                }
                 composable<SearchRoute> {
                     SearchScreen(
                         viewModel = searchViewModel,
                         onOpen = open,
                         onComplete = viewModel::setCompleted,
                         onOpenSettings = openSettings,
+                        onTimeline = { openShelf(ShelfRoute(tag = it)) },
                     )
                 }
                 composable<BrainRoute> {

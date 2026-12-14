@@ -1,5 +1,9 @@
 package app.secondbrain.ui.screens
 
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -20,6 +24,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -36,6 +41,7 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -47,12 +53,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import app.secondbrain.capture.CaptureNotification
 import app.secondbrain.data.Accent
 import app.secondbrain.data.ThemeMode
 import app.secondbrain.ui.AppUiState
@@ -94,6 +102,10 @@ fun SettingsScreen(state: AppUiState, viewModel: AppViewModel, onBack: () -> Uni
                     AccentGrid(selected = state.accent, onSelect = viewModel::setAccent)
                     Hint("${state.accent.label}. Marks things still waiting on you. Everything else stays black and white.")
                 }
+                Section("Capture", "Add thoughts without opening the app") {
+                    CaptureNotificationSwitch(state.captureNotification, viewModel::setCaptureNotification)
+                    Hint("You can also add the New thought widget to your home screen, add its tile to quick settings, or long press the app icon.")
+                }
                 Section("Tags", "Tag rules and tagging again") {
                     Hint("Rules decide which tags are added automatically.")
                     OutlinedButton(onClick = onOpenTagRules, Modifier.fillMaxWidth()) { Text("Tag rules") }
@@ -106,6 +118,36 @@ fun SettingsScreen(state: AppUiState, viewModel: AppViewModel, onBack: () -> Uni
             }
         }
     }
+}
+
+/** Asks for permission the first time it is switched on. */
+@Composable
+private fun CaptureNotificationSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
+    val context = LocalContext.current
+    var refused by rememberSaveable { mutableStateOf(false) }
+    val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        refused = !granted
+        if (granted) onChange(true)
+    }
+    val shown = on && CaptureNotification.allowed(context)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .toggleable(shown, role = Role.Switch) { wanted ->
+                if (wanted && !CaptureNotification.allowed(context) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    request.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    onChange(wanted)
+                }
+            },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = spacedBy(Spacing.s),
+    ) {
+        Text("Notification you can type into", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Switch(checked = shown, onCheckedChange = null)
+    }
+    if (refused) Hint("Allow notifications for Second Brain in Android settings to use this.")
 }
 
 /** Every accent as a swatch, in the shade it takes in the current theme. */

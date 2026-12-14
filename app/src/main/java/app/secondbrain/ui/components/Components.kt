@@ -19,6 +19,7 @@ import androidx.compose.material.icons.automirrored.rounded.Notes
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
@@ -175,7 +176,8 @@ fun EntryRow(
             if (snippet != null) {
                 Text(snippet, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            Row(horizontalArrangement = spacedBy(Spacing.s)) {
+            Row(horizontalArrangement = spacedBy(Spacing.s), verticalAlignment = Alignment.CenterVertically) {
+                if (entry.pinned) PinMark()
                 if (status != null) {
                     Text(
                         status,
@@ -195,6 +197,16 @@ fun EntryRow(
         }
         CompletionButton(entry, onComplete)
     }
+}
+
+@Composable
+fun PinMark(modifier: Modifier = Modifier) {
+    Icon(
+        Icons.Rounded.PushPin,
+        contentDescription = "Pinned",
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier.size(14.dp),
+    )
 }
 
 /** The item's leading tags, leaving out the ones about time and format. */

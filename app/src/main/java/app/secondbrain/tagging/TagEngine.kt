@@ -28,6 +28,11 @@ class TagEngine(rules: TagRules) {
         val written = listOfNotNull(input.text, input.ocrText).joinToString("\n")
         Keywords.hashtags(written).forEach { add(it, TagKind.MINE, "Marked in your text") }
 
+        val own = if (input.scanned) "" else input.text
+        ThoughtDetector.types(own).forEach { add(it.name, TagKind.THOUGHT, it.why) }
+        ThoughtDetector.people(own).forEach { add(it.name, TagKind.PERSON, it.why) }
+        ThoughtDetector.projects(own).forEach { add(it.name, TagKind.PROJECT, it.why) }
+
         matcher.match(input).forEach { add(it.tag, TagKind.TOPIC, "Matched ${it.reasons.joinToString(", ")}") }
 
         input.imageLabels.take(MAX_LABELS).forEach { add(it, TagKind.KEYWORD, "Recognised in the photo") }
@@ -57,7 +62,7 @@ class TagEngine(rules: TagRules) {
 
         // A page that couldn't be read still names itself in its address.
         if (input.pageTitle == null) {
-            addressWords(input.url).forEach { add(it, TagKind.KEYWORD, "Word in the address") }
+            addressWords(input.url).forEach { add(it, TagKind.KEYWORD, FROM_ADDRESS) }
         }
 
         Text.hostOf(input.url)?.let { host -> add(sourceName(host), TagKind.SOURCE, host) }
@@ -70,8 +75,12 @@ class TagEngine(rules: TagRules) {
             add(calendar.get(Calendar.YEAR).toString(), TagKind.TIME, null)
         }
 
-        return TagResult(tags.values.sortedBy { it.kind.ordinal }, ActionDetector.detect(input))
+        return TagResult(tags.values.sortedBy { it.kind.ordinal }, action(input))
     }
+
+    /** What was written decides; failing that, a photographed list ("Shopping list…") still counts. */
+    private fun action(input: TagInput): ItemAction? = ActionDetector.detect(input)
+        ?: input.ocrText?.let { ActionDetector.detect(input.copy(text = it, scanned = true, url = null)) }
 
     /** Readable words from the last part of the path; ids and hashes are skipped. */
     private fun addressWords(url: String?): List<String> {
@@ -100,9 +109,11 @@ class TagEngine(rules: TagRules) {
 
     companion object {
         /** Bumped when tagging changes enough that saved items should be tagged again. */
-        const val VERSION = 1
+        const val VERSION = 2
 
-        private const val MAX_LABELS = 5
+        const val FROM_ADDRESS = "Word in the address"
+
+        private const val MAX_LABELS = 20
         private const val MAX_NAMES = 4
         private const val MAX_PAGE_NAMES = 2
         private const val MAX_PAGE_KEYWORDS = 5
