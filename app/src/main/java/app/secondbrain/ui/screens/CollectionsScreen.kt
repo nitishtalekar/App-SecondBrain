@@ -98,7 +98,7 @@ fun CollectionsScreen(
                         CollectionRow(icon, tagLabel(subject.name), subject.count) { onOpenSubject(subject.name) }
                     }
                 }
-                subjects("People", TagKind.PERSON, Icons.Rounded.Person, "Write @name, or something like “call Priya”.")
+                subjects("People", TagKind.PERSON, Icons.Rounded.Person, "Write @name, or something like “call John Doe”.")
                 subjects("Projects", TagKind.PROJECT, Icons.Rounded.Work, "Write “project Atlas” or “Project: kitchen”.")
             }
         }

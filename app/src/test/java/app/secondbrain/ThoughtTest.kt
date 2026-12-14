@@ -40,7 +40,7 @@ class ThoughtTest {
     }
 
     @Test fun `people are named by handle, verb or family`() {
-        assertEquals(listOf("priya"), people("lunch plans with Priya"))
+        assertEquals(listOf("john doe"), people("lunch plans with John Doe"))
         assertEquals(listOf("sam"), people("ask @sam about the keys"))
         assertEquals(listOf("mom"), people("Mom likes the blue one"))
         assertEquals(listOf("arjun"), people("Arjun said the cafe moved"))
@@ -114,11 +114,11 @@ class ThoughtTest {
     }
 
     @Test fun `detection on old items adds only its own kinds and respects removals`() {
-        val old = item(1, tags = listOf(Tag("priya", TagKind.KEYWORD), Tag("lunch", TagKind.KEYWORD)), removed = "worry")
-        val after = old.withDetected(tags("I'm worried about lunch with Priya"))
+        val old = item(1, tags = listOf(Tag("john-doe", TagKind.KEYWORD), Tag("lunch", TagKind.KEYWORD)), removed = "worry")
+        val after = old.withDetected(tags("I'm worried about lunch with John Doe"))
         val byName = decodeTags(after.tagsJson).associateBy { it.name }
-        assertEquals(TagKind.PERSON, byName.getValue("priya").kind)
-        assertEquals(setOf("priya", "lunch"), byName.keys)
+        assertEquals(TagKind.PERSON, byName.getValue("john-doe").kind)
+        assertEquals(setOf("john-doe", "lunch"), byName.keys)
     }
 
     @Test fun `shelves list open things first, oldest at the top`() {
@@ -134,11 +134,11 @@ class ThoughtTest {
 
     @Test fun `once named, plain mentions join a person's page`() {
         val entries = listOf(
-            entry(1, tags = listOf("priya"), kind = TagKind.PERSON),
-            entry(2, tags = listOf("priya"), kind = TagKind.KEYWORD),
+            entry(1, tags = listOf("john-doe"), kind = TagKind.PERSON),
+            entry(2, tags = listOf("john-doe"), kind = TagKind.KEYWORD),
         )
         assertEquals(2, Subjects.of(entries).single().count)
-        assertTrue(Subjects.of(entries, hidden = setOf("priya")).isEmpty())
+        assertTrue(Subjects.of(entries, hidden = setOf("john-doe")).isEmpty())
     }
 
     @Test fun `related things share something uncommon`() {

@@ -153,7 +153,7 @@ class TagEngineTest {
         listOf(
             "Shopping\n- Eggs\n- Milk",
             "- pick up the parcel from the front desk today\n- Eggs",
-            "Dinner on Saturday — Priya",
+            "Dinner on Saturday — John Doe",
             "Meet at the station - bring the tickets",
             "Finished \"Dune\" last night",
         ).forEach { assertFalse(it, "quotes" in names(text(it))) }

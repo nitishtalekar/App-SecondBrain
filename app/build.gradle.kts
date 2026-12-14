@@ -15,8 +15,8 @@ android {
         applicationId = "app.secondbrain"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.1"
+        versionCode = 4
+        versionName = "1.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // The recognition libraries are large; 32-bit x86 is left out as no phone needs it.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }

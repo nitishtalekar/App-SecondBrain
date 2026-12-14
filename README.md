@@ -51,7 +51,7 @@ Plain wording patterns (`tagging/ThoughtDetector.kt`) add tags you can remove li
 | Worry | "I'm worried about …", "anxious" |
 | Journal | starts "Today …", "I feel …", "grateful for …" |
 | Quote | words in quote marks, or signed "— Name" |
-| Person | "@priya", "call Priya", "lunch with Priya", "Mom" |
+| Person | "@john", "call John Doe", "lunch with John Doe", "Mom" |
 | Project | "project Atlas", "Project: kitchen" |
 
 ### Read, watch, buy, do
